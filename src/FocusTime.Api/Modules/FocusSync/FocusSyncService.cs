@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FocusTime.Api.Modules.FocusSync;
 
 public sealed class FocusSyncService(AppDbContext db, TimeProvider clock, AuthSecurity security,
-    SyncNotifications notifications, ILogger<FocusSyncService> logger)
+    ILogger<FocusSyncService> logger)
 {
     private async Task<LoginSession> LockSessionAsync(Guid userId, Guid sessionId, CancellationToken ct)
     {
@@ -17,10 +17,13 @@ public sealed class FocusSyncService(AppDbContext db, TimeProvider clock, AuthSe
         await AccountTransactions.LockAsync(db, user.Email!, ct);
         await db.Entry(user).ReloadAsync(ct);
         var now = clock.GetUtcNow();
-        return await db.LoginSessions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sessionId &&
+        var session = await db.LoginSessions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sessionId &&
             x.UserId == userId && x.RevokedAtUtc == null && x.ExpiresAtUtc > now && x.AccessExpiresAtUtc > now &&
-            x.SecurityStamp == user.SecurityStamp, ct)
-            ?? throw new AuthFault(401, "invalid_session", "Please sign in again.");
+            x.SecurityStamp == user.SecurityStamp, ct);
+        if (session is not null) return session;
+        var revoked = await db.LoginSessions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sessionId &&
+            x.UserId == userId && x.RevokedAtUtc != null, ct);
+        throw revoked is not null ? SessionKinds.Revoked(revoked) : new AuthFault(401, "invalid_session", "Please sign in again.");
     }
     public async Task<SyncPushResponse> PushAsync(Guid userId, Guid sessionId, SyncPushRequest request, CancellationToken ct)
     {
@@ -128,7 +131,6 @@ public sealed class FocusSyncService(AppDbContext db, TimeProvider clock, AuthSe
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         var applied = results.Count(result => result.Status == SyncOperationStatus.Applied);
-        if (applied > 0) notifications.Publish(userId, sessionId, SyncChangeSections.Focus);
         logger.LogDebug("Focus delta push received {Received}, applied {Applied}, deletes {Deletes}.",
             request.Operations.Count, applied, request.Operations.Count(operation => operation.Kind == SyncOperationKind.Delete));
         return new(results);

@@ -39,7 +39,19 @@ public sealed class MembershipPlanTests
         {
             var database = await TestDatabase.CreateAsync();
             await using var db = database.CreateContext();
-            if (legacy) await db.GetService<IMigrator>().MigrateAsync("20261114080000_WebsiteRuleDelta");
+            if (legacy)
+            {
+                await db.GetService<IMigrator>().MigrateAsync("20261114080000_WebsiteRuleDelta");
+                // This fixture runs today's authentication against an old catalog.
+                // Apply only its independent session schema before logging in.
+                var assembly = db.GetService<IMigrationsAssembly>();
+                var entry = assembly.Migrations.Single(x => x.Key.EndsWith("_SinglePcSession", StringComparison.Ordinal));
+                var migration = assembly.CreateMigration(entry.Value, db.Database.ProviderName!);
+                foreach (var command in db.GetService<IMigrationsSqlGenerator>().Generate(migration.UpOperations))
+                    await db.Database.ExecuteSqlRawAsync(command.CommandText);
+                await db.Database.ExecuteSqlRawAsync(db.GetService<IHistoryRepository>()
+                    .GetInsertScript(new HistoryRow(entry.Key, "10.0.14")));
+            }
             else await db.Database.MigrateAsync();
             var root = new ApiFactory(database.ConnectionString);
             if (legacy) root.Clock.Advance(new DateTimeOffset(2026, 1, 31, 8, 0, 0, TimeSpan.Zero) - root.Clock.GetUtcNow());

@@ -305,13 +305,13 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("MonitorIncidentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("OccurrenceCount")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(1);
-
-                    b.Property<DateTimeOffset>("OccurredAtUtc")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("OrderId")
                         .HasColumnType("uuid");
@@ -326,12 +326,12 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("HandledAtUtc")
-                        .HasFilter("\"HandledAtUtc\" IS NULL");
-
                     b.HasIndex("AlertKey")
                         .IsUnique()
                         .HasFilter("\"AlertKey\" IS NOT NULL AND \"HandledAtUtc\" IS NULL");
+
+                    b.HasIndex("HandledAtUtc")
+                        .HasFilter("\"HandledAtUtc\" IS NULL");
 
                     b.HasIndex("MonitorIncidentId")
                         .IsUnique();
@@ -711,27 +711,53 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FocusTime.Api.Modules.Identity.LoginAttempt", b =>
                 {
-                    b.Property<string>("AccountKey").HasMaxLength(64).HasColumnType("character varying(64)");
-                    b.Property<int>("ConsecutiveFailures").HasColumnType("integer");
-                    b.Property<DateTimeOffset?>("LastFailureAtUtc").HasColumnType("timestamp with time zone");
-                    b.Property<int>("RequestCount").HasColumnType("integer");
-                    b.Property<DateTimeOffset>("WindowStartedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("AccountKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastFailureAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RequestCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("WindowStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("AccountKey");
+
                     b.HasIndex("WindowStartedAtUtc");
+
                     b.ToTable("login_attempts", "identity");
                 });
 
             modelBuilder.Entity("FocusTime.Api.Modules.Identity.LoginCaptcha", b =>
                 {
-                    b.Property<string>("AccountKey").HasMaxLength(64).HasColumnType("character varying(64)");
-                    b.Property<Guid>("InstallationId").HasColumnType("uuid");
-                    b.Property<string>("AnswerHash").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
-                    b.Property<Guid>("ChallengeId").HasColumnType("uuid");
-                    b.Property<DateTimeOffset>("ExpiresAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("AccountKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("InstallationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AnswerHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ChallengeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("AccountKey", "InstallationId");
+
                     b.HasIndex("ExpiresAtUtc");
+
                     b.ToTable("login_captchas", "identity");
                 });
 
@@ -790,6 +816,13 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("ClientKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("pc");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -801,6 +834,10 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("LastSeenAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTimeOffset?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -821,6 +858,11 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeviceId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "ClientKind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sessions_one_pc")
+                        .HasFilter("\"ClientKind\" = 'pc' AND \"RevokedAtUtc\" IS NULL");
 
                     b.ToTable("sessions", "identity");
                 });
@@ -1356,20 +1398,20 @@ namespace FocusTime.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("FocusTime.Api.Modules.Identity.LoginDevice", b =>
-                {
-                    b.HasOne("FocusTime.Api.Modules.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("FocusTime.Api.Modules.Identity.LoginCaptcha", b =>
                 {
                     b.HasOne("FocusTime.Api.Modules.Identity.LoginAttempt", null)
                         .WithMany()
                         .HasForeignKey("AccountKey")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FocusTime.Api.Modules.Identity.LoginDevice", b =>
+                {
+                    b.HasOne("FocusTime.Api.Modules.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

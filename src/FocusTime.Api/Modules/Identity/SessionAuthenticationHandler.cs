@@ -35,7 +35,13 @@ public sealed class SessionAuthenticationHandler(IOptionsMonitor<AuthenticationS
                 item.ExpiresAtUtc > now && item.SecurityStamp == user.SecurityStamp && user.ClosedAtUtc == null &&
                 !(user.LockoutEnabled && user.LockoutEnd == DateTimeOffset.MaxValue)
             select item).SingleOrDefaultAsync(Context.RequestAborted);
-        if (session is null) return AuthenticateResult.Fail("Invalid or expired session.");
+        if (session is null)
+        {
+            var replaced = await db.LoginSessions.AsNoTracking().AnyAsync(x => x.AccessHash == hash &&
+                x.RevokedAtUtc != null && x.RevocationReason == SessionKinds.Replaced, Context.RequestAborted);
+            if (replaced) Context.Items[ApiProblems.AuthenticationFailureCode] = SessionKinds.Replaced;
+            return AuthenticateResult.Fail("Invalid or expired session.");
+        }
         // Throttle activity writes; a concurrent revocation can never be overwritten here.
         var seen = DateTimeOffset.FromUnixTimeMilliseconds(now.ToUnixTimeMilliseconds());
         var lastSeenCutoff = seen.AddMinutes(-1);
@@ -50,7 +56,8 @@ public sealed class SessionAuthenticationHandler(IOptionsMonitor<AuthenticationS
         }
         var identity = new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, session.UserId.ToString()),
-            new Claim("sid", session.Id.ToString())], SchemeName);
+            new Claim("sid", session.Id.ToString()),
+            new Claim("client_kind", session.ClientKind)], SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 

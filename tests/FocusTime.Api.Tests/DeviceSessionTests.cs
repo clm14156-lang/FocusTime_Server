@@ -24,7 +24,7 @@ public sealed class DeviceSessionTests
     private static async Task<TokenResponse> Login(HttpClient client, Guid? installation = null, string email = Email)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, Password,
-            new(installation ?? Guid.NewGuid(), "Office PC", "Windows", "3.0")));
+            new(installation ?? Guid.NewGuid(), "Browser", "Web", "3.0")));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TokenResponse>())!;
     }

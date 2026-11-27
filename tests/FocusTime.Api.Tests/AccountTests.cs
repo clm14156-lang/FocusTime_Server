@@ -12,7 +12,7 @@ public sealed class AccountTests
     private const string Email = "person@example.test";
     private const string Password = "Example12345";
     private static LoginRequest Login(string password = Password, Guid? installation = null) =>
-        new(Email, password, new DeviceRegistration(installation ?? Guid.NewGuid(), "Test PC", "Windows", "1.0"));
+        new(Email, password, new DeviceRegistration(installation ?? Guid.NewGuid(), "Test browser", "Web", "1.0"));
 
     private static async Task Register(HttpClient client, ApiFactory factory)
     {

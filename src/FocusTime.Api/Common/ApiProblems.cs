@@ -5,10 +5,13 @@ namespace FocusTime.Api.Common;
 
 public static class ApiProblems
 {
+    internal const string AuthenticationFailureCode = "FocusTime.AuthenticationFailureCode";
     public static void Enrich(HttpContext context, ProblemDetails problem)
     {
         var status = problem.Status ?? StatusCodes.Status500InternalServerError;
         problem.Instance ??= context.Request.Path;
+        if (status == 401 && context.Items[AuthenticationFailureCode] is string failure)
+            problem.Extensions["reason"] = failure;
         problem.Extensions.TryAdd("code", status switch
         {
             400 => "validation_failed",

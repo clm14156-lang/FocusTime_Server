@@ -15,7 +15,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             var problem = new ProblemDetails { Status = fault.Status, Title = fault.Message };
             ApiProblems.Enrich(context, problem);
-            problem.Extensions["code"] = fault.Code;
+            // Keep the existing invalid-session contract for older clients.
+            problem.Extensions["code"] = fault.Code == SessionKinds.Replaced ? "invalid_session" : fault.Code;
+            if (fault.Code == SessionKinds.Replaced) problem.Extensions["reason"] = SessionKinds.Replaced;
             if (fault.Captcha is { } captcha) problem.Extensions["captcha"] = captcha;
             context.Response.StatusCode = fault.Status;
             context.Response.Headers.CacheControl = "no-store";

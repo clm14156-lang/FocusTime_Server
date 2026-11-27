@@ -241,9 +241,11 @@ public sealed class AccountService(AppDbContext db, UserManager<AppUser> users, 
     private async Task<(LoginSession Session, string Access, string? Refresh)> CreateSessionAsync(
         AppUser user, DeviceRegistration registration, bool administrator, CancellationToken ct)
     {
+        var kind = SessionKinds.For(registration, administrator);
         var active = db.LoginSessions.Where(x => x.UserId == user.Id && x.RevokedAtUtc == null &&
             x.ExpiresAtUtc > Now && x.SecurityStamp == user.SecurityStamp);
-        if (await active.CountAsync(ct) >= 100)
+        var retained = kind == SessionKinds.Pc ? active.Where(x => x.ClientKind != SessionKinds.Pc) : active;
+        if (await retained.CountAsync(ct) >= 100)
             throw new AuthFault(409, "session_limit_reached", "Sign out an existing session before signing in again.");
         var device = await db.LoginDevices.SingleOrDefaultAsync(x => x.UserId == user.Id &&
             x.InstallationId == registration.InstallationId, ct);
@@ -253,7 +255,7 @@ public sealed class AccountService(AppDbContext db, UserManager<AppUser> users, 
                 CreatedAtUtc = Now };
             db.LoginDevices.Add(device);
         }
-        else if (await active.CountAsync(x => x.DeviceId == device.Id, ct) >= 10)
+        else if (await retained.CountAsync(x => x.DeviceId == device.Id, ct) >= 10)
             throw new AuthFault(409, "session_limit_reached", "Sign out an existing session on this device first.");
         device.Name = registration.Name;
         device.OperatingSystem = registration.OperatingSystem;
@@ -261,7 +263,13 @@ public sealed class AccountService(AppDbContext db, UserManager<AppUser> users, 
         device.LastSeenAtUtc = Now;
         var now = Now;
         var expires = !administrator ? now.AddDays(30) : now.AddHours(8);
-        var session = new LoginSession { UserId = user.Id, DeviceId = device.Id,
+        // Both callers hold the account advisory transaction lock. Revoke and
+        // create atomically; the partial unique index is a second line of defense.
+        if (kind == SessionKinds.Pc)
+            await db.LoginSessions.Where(x => x.UserId == user.Id && x.ClientKind == SessionKinds.Pc && x.RevokedAtUtc == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.RevokedAtUtc, Now)
+                    .SetProperty(x => x.RevocationReason, SessionKinds.Replaced), ct);
+        var session = new LoginSession { UserId = user.Id, DeviceId = device.Id, ClientKind = kind,
             SecurityStamp = user.SecurityStamp!, CreatedAtUtc = now, LastSeenAtUtc = now, ExpiresAtUtc = expires };
         db.LoginSessions.Add(session);
         var access = AuthSecurity.RandomToken();
@@ -306,8 +314,9 @@ public sealed class AccountService(AppDbContext db, UserManager<AppUser> users, 
         var credential = await db.RefreshCredentials.SingleAsync(x => x.TokenHash == hash, ct);
         var session = await db.LoginSessions.SingleAsync(x => x.Id == credential.SessionId, ct);
         var user = await db.Users.SingleAsync(x => x.Id == session.UserId, ct);
+        if (session.RevokedAtUtc is not null) throw SessionKinds.Revoked(session);
         if (user.ClosedAtUtc is not null || (user.LockoutEnabled && user.LockoutEnd == DateTimeOffset.MaxValue) ||
-            session.RevokedAtUtc is not null || session.ExpiresAtUtc <= Now || session.SecurityStamp != user.SecurityStamp)
+            session.ExpiresAtUtc <= Now || session.SecurityStamp != user.SecurityStamp)
             throw InvalidSession();
         var access = security.Derive($"access:{request.RefreshToken}:{request.RequestId:N}");
         var refresh = security.Derive($"refresh:{request.RefreshToken}:{request.RequestId:N}");

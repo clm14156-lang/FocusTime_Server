@@ -280,6 +280,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<LoginSession>(entity =>
         {
             entity.ToTable("sessions", "identity");
+            entity.Property(x => x.ClientKind).HasMaxLength(16).HasDefaultValue(SessionKinds.Pc);
+            entity.Property(x => x.RevocationReason).HasMaxLength(32);
+            entity.HasIndex(x => x.UserId);
+            entity.HasIndex(x => new { x.UserId, x.ClientKind }).IsUnique().HasDatabaseName("ux_sessions_one_pc")
+                .HasFilter("\"ClientKind\" = 'pc' AND \"RevokedAtUtc\" IS NULL");
             entity.HasIndex(x => x.AccessHash).IsUnique();
             entity.Property(x => x.AccessHash).HasMaxLength(64);
             entity.Property(x => x.SecurityStamp).HasMaxLength(64);

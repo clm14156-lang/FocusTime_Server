@@ -141,7 +141,6 @@ builder.Services.AddScoped<SecurityNotificationDispatcher>();
 builder.Services.AddHostedService<SecurityNotificationWorker>();
 builder.Services.AddScoped<DeviceSessionService>();
 builder.Services.AddScoped<FocusSyncService>();
-builder.Services.AddSingleton<SyncNotifications>();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, _ => { });
 builder.Services.AddSingleton<AdminAccess>();
@@ -152,7 +151,8 @@ builder.Services.AddSingleton<AdminAlertHeartbeat>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AdminNotificationCollector>();
 builder.Services.AddHostedService<AdminMonitorPoller>();
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => options.AddPolicy(SessionKinds.PcPolicy, policy =>
+    policy.RequireAuthenticatedUser().RequireClaim("client_kind", SessionKinds.Pc)));
 builder.Services.AddOptions<AuthorizationOptions>().Configure<AdminAccess>((options, admins) =>
     options.AddPolicy(AdminAccess.Policy, policy => policy.RequireAuthenticatedUser()
         .RequireAssertion(context => admins.Allows(context.User))));
@@ -192,7 +192,6 @@ app.Use(async (context, next) =>
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseWebSockets();
 app.Use(async (context, next) =>
 {
     if (context.Request.ContentLength > ApiLimits.MaximumRequestBytes)

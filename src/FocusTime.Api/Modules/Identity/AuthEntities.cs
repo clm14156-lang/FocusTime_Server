@@ -29,6 +29,8 @@ public sealed class LoginDevice
 
 public sealed class LoginSession
 {
+    public string ClientKind { get; set; } = SessionKinds.Pc;
+    public string? RevocationReason { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid UserId { get; set; }
     public Guid DeviceId { get; set; }

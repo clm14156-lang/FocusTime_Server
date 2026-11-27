@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FocusTime.Api.Modules.Identity;
 using System.ComponentModel.DataAnnotations;
 using FocusTime.Api.Modules.FocusSync.Contracts;
 using FocusTime.Api.Infrastructure.Persistence;
@@ -8,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FocusTime.Api.Modules.FocusSync;
 
-[ApiController, Authorize]
+[ApiController, Authorize(Policy = SessionKinds.PcPolicy)]
+
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class FocusSyncController(FocusSyncService sync) : ControllerBase
 {

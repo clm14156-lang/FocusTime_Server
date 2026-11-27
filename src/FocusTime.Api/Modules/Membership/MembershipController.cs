@@ -29,7 +29,7 @@ public sealed class MembershipController(AppDbContext db, MembershipService memb
         return await memberships.GetAsync(session.UserId, ct);
     }
 
-    [HttpPost("me/entitlement-lease")]
+    [Authorize(Policy = SessionKinds.PcPolicy), HttpPost("me/entitlement-lease")]
     public async Task<EntitlementLeaseResponse> Lease(EntitlementLeaseRequest request, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

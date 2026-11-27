@@ -11,11 +11,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FocusTime.Api.Modules.FocusSync;
 
-[ApiController, Authorize]
+[ApiController, Authorize(Policy = SessionKinds.PcPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/v1/sync/website-rules")]
 public sealed class WebsiteRulesSyncController(AppDbContext db, TimeProvider clock, MembershipService membership,
-    SyncNotifications notifications,
     ILogger<WebsiteRulesSyncController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -60,7 +59,7 @@ public sealed class WebsiteRulesSyncController(AppDbContext db, TimeProvider clo
             return BadRequest(new { code = "validation_failed" });
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var session = await AccountTransactions.LockSessionAsync(db, clock, User, Request.Headers.Authorization.ToString(), token);
+        await AccountTransactions.LockSessionAsync(db, clock, User, Request.Headers.Authorization.ToString(), token);
         var current = await ReadSnapshotAsync(token);
         if (current.Revision != request.ExpectedRevision) return Conflict(new { code = "website_rules_changed" });
         var revision = current.Revision;
@@ -82,7 +81,6 @@ public sealed class WebsiteRulesSyncController(AppDbContext db, TimeProvider clo
         var result = Snapshot(revision, rules.Values);
         if (revision != current.Revision) await SaveSnapshotAsync(result, token);
         await transaction.CommitAsync(token);
-        if (revision != current.Revision) notifications.Publish(UserId, session.Id, SyncChangeSections.Websites);
         return result;
     }
 
@@ -117,7 +115,7 @@ public sealed class WebsiteRulesSyncController(AppDbContext db, TimeProvider clo
             request.Edits.Select(edit => edit.Id).Distinct().Count() != request.Edits.Count)
             throw new AuthFault(400, "validation_failed", "Invalid website rule edits.");
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var session = await AccountTransactions.LockSessionAsync(db, clock, User, Request.Headers.Authorization.ToString(), token);
+        await AccountTransactions.LockSessionAsync(db, clock, User, Request.Headers.Authorization.ToString(), token);
         var current = await ReadSnapshotAsync(token);
         var revision = current.Revision;
         var rules = current.Rules.ToDictionary(rule => rule.Id);
@@ -169,7 +167,6 @@ public sealed class WebsiteRulesSyncController(AppDbContext db, TimeProvider clo
         }
         if (revision != current.Revision) await SaveSnapshotAsync(Snapshot(revision, rules.Values), token);
         await transaction.CommitAsync(token);
-        if (revision != current.Revision) notifications.Publish(UserId, session.Id, SyncChangeSections.Websites);
         logger.LogDebug("Website delta push received {Received}, committed {Committed}, conflicts {Conflicts}.",
             request.Edits.Count, revision - current.Revision, receipts.Values.Count(receipt => !receipt.Accepted));
         return new(request.Edits.Select(edit => receipts[edit.Id]).ToArray(),
