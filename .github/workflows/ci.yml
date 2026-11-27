@@ -42,6 +42,8 @@ jobs:
           docker version >> .artifacts/linux-environment.txt
           git rev-parse HEAD > .artifacts/validated-commit.txt
       - run: dotnet restore
+      - name: Validate Linux rehearsal IP configuration logic
+        run: python3 -m unittest discover -s tests/linux_lab -v
       - run: dotnet build -c Release --no-restore
       - run: dotnet test -c Release --no-build --logger "trx;LogFileName=foundation.trx" --results-directory .artifacts/test-results
       - name: Require passing PostgreSQL tests without skips

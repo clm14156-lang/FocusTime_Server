@@ -12,3 +12,5 @@ appsettings.Local.json
 *.user
 *.suo
 *.log
+__pycache__/
+*.py[cod]
