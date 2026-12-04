@@ -8,6 +8,8 @@ FocusTime Windows 客户端的独立云端后端，采用 ASP.NET Core 10、EF C
 
 ## 文档
 
+- [阿里云 SMTP 真实验证码配置与验证结果](docs/ALIYUN_SMTP.md)
+
 - [数据库会员套餐、后台调价与官网同步](docs/MEMBERSHIP_PLANS.md)
 - [套餐管理实际验证结果](docs/MEMBERSHIP_PLANS_VALIDATION.md)
 - [官网模拟支付、真实订单与会员开通异常](docs/SIMULATED_PAYMENTS.md)

@@ -186,7 +186,7 @@ public sealed class AccountTests
     }
 
     [PostgresFact, Trait("Category", "PostgreSQL")]
-    public async Task MailFailureRollsBack_UnknownResetDoesNotSend_ExpiredCodeRejected()
+    public async Task MailFailureConsumesQuota_ResetResponsesDoNotRevealAccounts_ExpiredCodeRejected()
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.CreateContext();
@@ -195,10 +195,16 @@ public sealed class AccountTests
         using var client = factory.CreateClient();
         factory.Mail.Fail = true;
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/v1/auth/registration-code", new { Email })).StatusCode);
-        Assert.Empty(await db.EmailChallenges.ToListAsync());
+        Assert.True((await db.EmailChallenges.AsNoTracking().SingleAsync()).Consumed);
+        Assert.Empty(await db.Users.ToListAsync());
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/v1/auth/registration-code", new { Email })).StatusCode);
+        factory.Clock.Advance(TimeSpan.FromSeconds(61));
         factory.Mail.Fail = false;
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email })).StatusCode);
-        Assert.Empty(factory.Mail.Codes);
+        var unknownReset = await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email });
+        Assert.Equal(HttpStatusCode.OK, unknownReset.StatusCode);
+        var unknown = (await unknownReset.Content.ReadFromJsonAsync<EmailChallengeResponse>())!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/password-reset/verify",
+            new VerifyPasswordResetRequest(unknown.ChallengeId, factory.Mail.Code(Email, "reset")))).StatusCode);
         factory.Clock.Advance(TimeSpan.FromSeconds(61));
         var challenge = (await (await client.PostAsJsonAsync("/api/v1/auth/registration-code", new { Email }))
             .Content.ReadFromJsonAsync<EmailChallengeResponse>())!;
@@ -210,7 +216,12 @@ public sealed class AccountTests
         await db.SaveChangesAsync();
         factory.Clock.Advance(TimeSpan.FromSeconds(61));
         factory.Mail.Fail = true;
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email })).StatusCode);
+        var knownFailure = await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email });
+        var unknownFailure = await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email = "unknown@example.test" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, knownFailure.StatusCode);
+        Assert.Equal(knownFailure.StatusCode, unknownFailure.StatusCode);
+        Assert.Equal(knownFailure.Headers.RetryAfter, unknownFailure.Headers.RetryAfter);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/v1/auth/password-reset/code", new { Email })).StatusCode);
     }
 
     [PostgresFact, Trait("Category", "PostgreSQL")]

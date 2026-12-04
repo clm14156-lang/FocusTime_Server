@@ -153,7 +153,9 @@ public sealed class AccountSecurityTests
         Assert.Equal(HttpStatusCode.Unauthorized,(await client.PostAsJsonAsync("/api/v1/auth/login",new LoginRequest(a.User.Email,Password,new(Guid.NewGuid(),"PC","Web","1")))).StatusCode);
         factory.Clock.Advance(TimeSpan.FromSeconds(61));
         var reset=await (await client.PostAsJsonAsync("/api/v1/auth/password-reset/code",new{email=a.User.Email})).Content.ReadFromJsonAsync<EmailChallengeResponse>();
-        Assert.NotNull(reset); Assert.False(factory.Mail.Codes.ContainsKey(a.User.Email.ToUpperInvariant()+":reset"));
+        Assert.NotNull(reset);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/password-reset/verify",
+            new { reset.ChallengeId, code = factory.Mail.Code(a.User.Email, "reset") })).StatusCode);
         Assert.Equal(1,await db.AccountSecurityAudits.CountAsync(x=>x.Operation=="account.close"&&x.Result=="success"));
     }
 

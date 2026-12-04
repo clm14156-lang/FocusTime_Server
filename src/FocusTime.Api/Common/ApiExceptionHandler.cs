@@ -21,7 +21,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             if (fault.Captcha is { } captcha) problem.Extensions["captcha"] = captcha;
             context.Response.StatusCode = fault.Status;
             context.Response.Headers.CacheControl = "no-store";
-            if (fault.Status == 429) context.Response.Headers.RetryAfter =
+            if (fault.Status == 429 || fault.RetryAfterSeconds > 0) context.Response.Headers.RetryAfter =
                 (fault.RetryAfterSeconds ?? 60).ToString(System.Globalization.CultureInfo.InvariantCulture);
             await context.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null,
                 "application/problem+json", cancellationToken);

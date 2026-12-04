@@ -47,30 +47,27 @@ public sealed class AccountService(AppDbContext db, UserManager<AppUser> users, 
                 Math.Max(1, (int)Math.Ceiling((until - Now).TotalSeconds)));
         }
         var challenge = new EmailChallenge { Email = email, Purpose = purpose,
-            CreatedAtUtc = Now, ExpiresAtUtc = Now.AddMinutes(10) };
+            CreatedAtUtc = Now, ExpiresAtUtc = Now.AddMinutes(AuthSecurity.EmailCodeLifetimeMinutes) };
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6",
             System.Globalization.CultureInfo.InvariantCulture);
         challenge.CodeHash = security.CodeHash(challenge, code);
         foreach (var previous in recent.Where(x => x.Purpose == purpose)) previous.Consumed = true;
         db.EmailChallenges.Add(challenge);
-        // Unknown reset accounts receive the same challenge shape, but no email and no usable ticket.
-        if (purpose == "register" || await users.FindByEmailAsync(email) is { ClosedAtUtc: null })
+        // Deliver the same neutral reset email for every address. VerifyResetAsync still
+        // requires an existing account, so delivery failures cannot disclose account existence.
+        try
         {
-            try
-            {
-                await mail.SendCodeAsync(email, purpose, code, ct);
-                if (purpose == "register") alerts.RecordRegistrationMail(true);
-            }
-            catch (Exception error) when (purpose == "register" && error is not OperationCanceledException)
-            {
-                alerts.RecordRegistrationMail(false);
-                throw;
-            }
-            catch (AuthFault fault) when (purpose == "reset" && fault.Code == "email_unavailable")
-            {
-                // Do not reveal account existence through different SMTP failure responses.
-                logger.LogWarning("Password recovery email delivery failed. Retry after the email cooldown.");
-            }
+            await mail.SendCodeAsync(email, purpose, code, ct);
+            if (purpose == "register") alerts.RecordRegistrationMail(true);
+        }
+        catch (AuthFault fault) when (fault.Code == "email_unavailable")
+        {
+            if (purpose == "register") alerts.RecordRegistrationMail(false);
+            // Failed SMTP attempts consume the same cooldown/quota as successful delivery.
+            challenge.Consumed = true;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            throw new AuthFault(503, "email_unavailable", "Email delivery is unavailable.", 60);
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

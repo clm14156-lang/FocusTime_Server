@@ -1,3 +1,4 @@
+using FocusTime.Api.Modules.ClientUpdates;
 using FocusTime.Api.Modules.AccountSecurity;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -28,6 +29,7 @@ if (args.SequenceEqual(["--alert-watchdog"]))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddClientUpdates();
 builder.Services.AddScoped<MembershipService>();
 builder.Services.AddScoped<MembershipOrderService>();
 builder.Services.AddScoped<AdminOrderRefundService>();
@@ -89,9 +91,23 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+    options.AddPolicy("client-update-check", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = context.RequestServices.GetRequiredService<IOptions<ClientUpdateOptions>>().Value.CheckPermitLimit,
+            Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true
+        }));
+    options.AddPolicy("client-update-download", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = context.RequestServices.GetRequiredService<IOptions<ClientUpdateOptions>>().Value.DownloadPermitLimit,
+            Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true
+        }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<ClientUpdateEndpointAttribute>() is not null)
+            return RateLimitPartition.GetNoLimiter<string>("client-updates");
         var limits = context.RequestServices.GetRequiredService<IOptions<RequestRateLimitOptions>>().Value;
         return RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",

@@ -14,6 +14,7 @@ public sealed class AuthFault(int status, string code, string message, int? retr
 
 public sealed class AuthSecurity(IConfiguration configuration, IHostEnvironment environment)
 {
+    public const int EmailCodeLifetimeMinutes = 10;
     private readonly Lazy<byte[]> key = new(() => LoadKey(configuration, environment));
     public void EnsureConfigured() => _ = key.Value;
     public static string RandomToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

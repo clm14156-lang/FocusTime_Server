@@ -20,6 +20,14 @@ services:
       - api_development_data:/app/.artifacts
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Email__Mode: Smtp
+      Email__Host: smtpdm.aliyun.com
+      Email__Port: "465"
+      Email__Security: SslOnConnect
+      Email__Username: noreply@mail.yinianshiguang.com
+      Email__From: noreply@mail.yinianshiguang.com
+      Email__FromName: 一念时光
+      Email__Password: ${Email__Password:?Set the backend SMTP password in the environment}
       ConnectionStrings__Database: Host=db;Port=5432;Database=focustime;Username=focustime;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env};Timeout=3;Command Timeout=5
     ports:
       - "127.0.0.1:5080:8080"

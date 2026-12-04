@@ -48,10 +48,16 @@ $environment = @{
     DOTNET_ENVIRONMENT = 'Development'
     ASPNETCORE_ENVIRONMENT = 'Development'
     ConnectionStrings__Database = $connection.ConnectionString
-    Email__Mode = 'Pickup'
-    Email__PickupDirectory = $api.MailDirectory
+    Email__Mode = 'Smtp'
+    Email__Password = [Environment]::GetEnvironmentVariable('Email__Password', 'Process')
     Authentication__Secret = $null
     AdminOverview__UserIds__0 = $null
+}
+if (-not $environment.Email__Password) {
+    $environment.Email__Password = [Environment]::GetEnvironmentVariable('Email__Password', 'User')
+}
+if (-not $environment.Email__Password) {
+    throw 'Set the backend user/process environment variable Email__Password before starting the API.'
 }
 if ($ShowRequests) { $environment.RequestTracing__LogAll = 'true' }
 if ($Port -eq 5082) {
