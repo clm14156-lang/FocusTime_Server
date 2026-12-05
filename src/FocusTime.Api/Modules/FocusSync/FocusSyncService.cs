@@ -47,6 +47,11 @@ public sealed class FocusSyncService(AppDbContext db, TimeProvider clock, AuthSe
             var code = operation.BaseRevision is < 1 ? "invalid_revision" :
                 operation.Kind == SyncOperationKind.Delete ? operation.Record is not null ? "delete_record_not_allowed" : null :
                 operation.Record is null ? "record_required" : FocusPayloadCodec.Validate(operation.Record);
+            if (code is null && operation.Kind == SyncOperationKind.Upsert && operation.Record?.TargetId is { } targetId &&
+                await db.Database.SqlQuery<int>($"""
+                    SELECT 1 AS "Value" FROM focus.targets WHERE user_id={userId} AND target_id={targetId} AND bundle IS NULL
+                    """).AnyAsync(ct))
+                code = "target_deleted";
             var record = code is null && operation.Kind == SyncOperationKind.Upsert ? FocusPayloadCodec.Normalize(operation.Record!) : operation.Record;
             var payload = JsonSerializer.Serialize(record, FocusPayloadCodec.Json);
             var digest = AuthSecurity.Hash(JsonSerializer.Serialize(new

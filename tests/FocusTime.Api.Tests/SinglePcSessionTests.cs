@@ -241,7 +241,7 @@ public sealed class SinglePcSessionTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.CreateContext();
-        var previous = db.Database.GetMigrations().Last(id => !id.EndsWith("_SinglePcSession", StringComparison.Ordinal));
+        var previous = db.Database.GetMigrations().TakeWhile(id => !id.EndsWith("_SinglePcSession", StringComparison.Ordinal)).Last();
         await db.GetService<IMigrator>().MigrateAsync(previous);
         var user = new AppUser { Id = Guid.NewGuid(), Email = Email, NormalizedEmail = Email.ToUpperInvariant(),
             UserName = Email, NormalizedUserName = Email.ToUpperInvariant(), EmailConfirmed = true, SecurityStamp = Guid.NewGuid().ToString("N") };
